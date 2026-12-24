@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cardiology Helper — Clinical Decision Suite</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230369a1'/%3E%3Cpath d='M5 17h5l3-8 4 14 3-6h7' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #f8fafc; --content: #ffffff; --card: #ffffff; --sidebar: #f1f5f9;
+      --border: #e2e8f0; --card-border: #e2e8f0; --foreground: #0f172a;
+      --muted-foreground: #475569; --placeholder: #94a3b8;
+      --primary: #0369a1; --primary-foreground: #ffffff;
+      --secondary: #e2e8f0; --secondary-foreground: #0f172a;
+      --accent: #0284c7; --link: #0369a1;
+      --success: #15803d; --warning: #b45309; --error: #b91c1c;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0b1120; --content: #0f172a; --card: #111827; --sidebar: #0f172a;
+        --border: #1e293b; --card-border: #1e293b; --foreground: #f1f5f9;
+        --muted-foreground: #94a3b8; --placeholder: #64748b;
+        --primary: #38bdf8; --primary-foreground: #082f49;
+        --secondary: #1e293b; --secondary-foreground: #e2e8f0;
+        --accent: #38bdf8; --link: #38bdf8;
+        --success: #4ade80; --warning: #fbbf24; --error: #f87171;
+      }
+    }
+  </style>
+  <link rel="stylesheet" href="./styles/app.css" />
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0 font-sans text-sm">
+  <div id="shellRoot" class="flex flex-col lg:flex-row">
+    <!-- Mobile Top Bar -->
+    <header class="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-2 px-4 py-2.5 bg-[var(--card)] border-b border-[var(--border)]">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <button id="mobileMenuBtn" type="button" aria-label="Toggle module menu" aria-expanded="false"
+          class="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:bg-[var(--secondary)] cursor-pointer shrink-0">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <div class="min-w-0">
+          <div class="text-sm font-bold tracking-tight truncate">Cardiology Helper</div>
+          <div id="mobileModuleSubtitle" class="text-xs text-[var(--muted-foreground)] truncate">Home · Module Hub</div>
+        </div>
+      </div>
+      <button id="mobileHomeBtn" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] cursor-pointer shrink-0">
+        All Modules
+      </button>
+    </header>
+
+    <!-- Mobile Backdrop -->
+    <div id="sidebarBackdrop" class="hidden fixed inset-0 z-30 bg-black/40 lg:hidden"></div>
+
+    <!-- Collapsible Sidebar -->
+    <aside id="appSidebar"
+      class="app-sidebar fixed lg:static inset-y-0 lg:inset-y-auto left-0 z-40 w-64 shrink-0 border-r flex flex-col -translate-x-full lg:translate-x-0 overflow-y-auto lg:overflow-visible">
+      <div class="lg:sticky lg:top-0 flex flex-col flex-1 lg:flex-none">
+        <div class="sidebar-header p-3.5 border-b border-[var(--border)] flex items-center justify-between gap-2">
+          <button id="brandHomeBtn" type="button" class="flex items-center gap-2.5 min-w-0 text-left cursor-pointer">
+            <span class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center shrink-0">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6.5L13 18l2.5-6H21"/></svg>
+            </span>
+            <div class="sidebar-label min-w-0">
+              <div class="text-sm font-bold tracking-tight leading-tight truncate">Cardiology Helper</div>
+              <div class="text-xs text-[var(--muted-foreground)] truncate">Modular Clinical Suite</div>
+            </div>
+          </button>
+          <button id="collapseSidebarBtn" type="button" title="Collapse sidebar" aria-label="Collapse sidebar" aria-expanded="true"
+            class="hidden lg:inline-flex p-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0">
+            <svg id="collapseIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+        </div>
+
+        <div class="p-2.5 flex-1 overflow-y-auto space-y-4">
+          <div class="space-y-1">
+            <button type="button" data-nav="home" class="nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium cursor-pointer">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+              <span class="sidebar-label truncate">Home Dashboard</span>
+            </button>
+          </div>
+
+          <div class="space-y-1">
+            <div class="sidebar-label px-2.5 text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Clinical Modules</div>
+            <nav id="sidebarModuleList" class="space-y-1"></nav>
+          </div>
+        </div>
+
+        <div class="sidebar-label p-3 border-t border-[var(--border)] text-xs text-[var(--muted-foreground)] space-y-1">
+          <div class="font-medium text-[var(--foreground)]">Shortcuts</div>
+          <div class="font-mono">Ctrl/Cmd+Shift+C · Copy</div>
+          <div class="font-mono">Alt+R · Reset Module</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      <main id="moduleHost" class="flex-1 min-w-0 max-w-7xl w-full mx-auto px-3 sm:px-5 py-4"></main>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

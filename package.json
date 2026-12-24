@@ -1,0 +1,10 @@
+{
+  "name": "cardiology-helper",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Modular clinical cardiology decision-support suite (2025 ASE Diastolic Function & Exercise Capacity)",
+  "scripts": {
+    "test": "node modules/diastolic/diastolic.test.mjs && node modules/exercise-capacity/exercise.test.mjs && node shared/photo-extract.test.mjs",
+    "build": "node scripts/build-bundle.mjs"
+  }
+}
