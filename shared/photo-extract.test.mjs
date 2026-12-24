@@ -197,6 +197,7 @@ test('OCR: normalizes noisy multi-line stress test printout', () => {
 import {
   computeCropRect,
   applyOcrContrastStretch,
+  normalizeGeminiModel,
   callVisionApi,
 } from './photo-scanner.js';
 
@@ -339,29 +340,63 @@ test('Scanner helpers: computeCropRect clamps bounds and applyOcrContrastStretch
   assert.equal(px[4], 0);
 });
 
+test('Scanner helpers: normalizeGeminiModel migrates deprecated models and strips models/ prefix', () => {
+  assert.equal(normalizeGeminiModel(''), 'gemini-3.5-flash-lite');
+  assert.equal(normalizeGeminiModel(undefined), 'gemini-3.5-flash-lite');
+  assert.equal(normalizeGeminiModel('gemini-2.5-flash'), 'gemini-3.5-flash-lite');
+  assert.equal(normalizeGeminiModel('models/gemini-2.5-flash'), 'gemini-3.5-flash-lite');
+  assert.equal(normalizeGeminiModel('gemini-2.0-flash'), 'gemini-3.5-flash-lite');
+  assert.equal(normalizeGeminiModel('gemini-1.5-flash'), 'gemini-3.5-flash-lite');
+  assert.equal(normalizeGeminiModel('models/gemini-3.5-flash-lite'), 'gemini-3.5-flash-lite');
+  assert.equal(normalizeGeminiModel('gemini-3.6-flash'), 'gemini-3.6-flash');
+  assert.equal(normalizeGeminiModel('models/gemini-3.6-flash'), 'gemini-3.6-flash');
+});
+
 try {
-  // Gemini filters thought parts
+  // Gemini migrates deprecated model, strips models/ prefix, omits temperature, and filters thought parts
+  let capturedGeminiUrl = '';
+  let capturedGeminiBody = null;
   const gemOut = await callVisionApi({
     provider: 'gemini',
-    model: 'gemini-2.5-flash',
+    model: 'models/gemini-2.5-flash',
     apiKey: 'test-key',
     prompt: 'extract',
     jpegDataUrl: 'data:image/jpeg;base64,AA==',
-    fetchImpl: async () => ({
-      ok: true,
-      json: async () => ({
-        candidates: [{
-          content: {
-            parts: [
-              { thought: true, text: 'internal reasoning {bad}' },
-              { text: '{"velocityUnit":"cm/s","values":{"eVel":88}}' },
-            ],
-          },
-        }],
-      }),
-    }),
+    fetchImpl: async (url, opts) => {
+      capturedGeminiUrl = url;
+      capturedGeminiBody = JSON.parse(opts.body);
+      return {
+        ok: true,
+        json: async () => ({
+          candidates: [{
+            content: {
+              parts: [
+                { thought: true, text: 'internal reasoning {bad}' },
+                { text: '{"velocityUnit":"cm/s","values":{"eVel":88}}' },
+              ],
+            },
+          }],
+        }),
+      };
+    },
   });
+  assert.ok(capturedGeminiUrl.includes('/v1beta/models/gemini-3.5-flash-lite:generateContent'));
+  assert.deepEqual(capturedGeminiBody.generationConfig, { responseMimeType: 'application/json' });
   assert.equal(gemOut, '{"velocityUnit":"cm/s","values":{"eVel":88}}');
+
+  // Omitted model defaults to gemini-3.5-flash-lite
+  let defaultGeminiUrl = '';
+  await callVisionApi({
+    provider: 'gemini',
+    apiKey: 'test-key',
+    prompt: 'extract',
+    jpegDataUrl: 'data:image/jpeg;base64,AA==',
+    fetchImpl: async (url) => {
+      defaultGeminiUrl = url;
+      return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: '{}' }] } }] }) };
+    },
+  });
+  assert.ok(defaultGeminiUrl.includes('/v1beta/models/gemini-3.5-flash-lite:generateContent'));
 
   // OpenAI sends response_format json_object and image detail high
   let capturedBody = null;
