@@ -80,7 +80,7 @@ function renderHomeGridHtml() {
       </div>
       ${visibleModules.length === 0
         ? `<div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-6 text-center text-xs text-[var(--muted-foreground)]">No modules match "${esc(homeFilter)}".</div>`
-        : `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        : `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           ${visibleModules.map((m) => `
             <article tabindex="0" role="button" class="module-card rounded-xl p-5 flex flex-col justify-between gap-4 cursor-pointer" data-launch="${esc(m.id)}">
               <div class="space-y-3">
@@ -90,11 +90,11 @@ function renderHomeGridHtml() {
                       ${m.iconSvg}
                     </span>
                     <div class="min-w-0">
-                      <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">${esc(m.category)}</div>
-                      <h3 class="text-base font-bold tracking-tight text-[var(--foreground)]">${esc(m.title)}</h3>
+                      <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)] truncate">${esc(m.category)}</div>
+                      <h3 class="text-base font-bold tracking-tight text-[var(--foreground)] leading-snug">${esc(m.title)}</h3>
                     </div>
                   </div>
-                  <span class="pill-info px-2 py-0.5 rounded text-xs font-semibold shrink-0">${esc(m.badge)}</span>
+                  <span class="pill-info px-2 py-0.5 rounded text-xs font-semibold shrink-0 whitespace-nowrap">${esc(m.badge)}</span>
                 </div>
                 <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${esc(m.subtitle)}</p>
                 ${m.highlights?.length ? `
@@ -142,7 +142,7 @@ function renderHomeDashboard(host) {
             <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)]">${MODULES.length} Active Modules</span>
           </div>
           <p class="text-xs sm:text-sm text-[var(--muted-foreground)] max-w-2xl">
-            Modular clinical decision-support suite for echocardiography, exercise stress testing, and hemodynamic grading. Select a module below or from the sidebar.
+            Modular clinical decision-support suite for echocardiography, exercise stress testing, and quantitative PET myocardial blood flow. Select a module below or from the sidebar.
           </p>
         </div>
         <div class="w-full sm:w-64 shrink-0">

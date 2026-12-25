@@ -4,6 +4,7 @@ import {
   parseVisionResponse,
   normalizeEchoOcrText,
   normalizeStressOcrText,
+  normalizeMbfOcrText,
   parseOcrText,
 } from './photo-extract.js';
 
@@ -483,5 +484,122 @@ try {
   console.error(`    ${err.message}`);
   process.exitCode = 1;
 }
+
+test('MBF Vision prompt includes column order warning and PET workstation schema', () => {
+  const mp = buildVisionPrompt('myocardial-blood-flow', { tracer: 'rb82', software: '4dm' });
+  assert.ok(mp.includes('COLUMN ORDER'));
+  assert.ok(mp.includes('globalRest'));
+  assert.ok(mp.includes('f18_flurpiridaz'));
+  assert.ok(mp.includes('4dm'));
+});
+
+test('MBF Vision JSON parses flows, CACS, LVEF & auto-unchecks concordant MFR overrides', () => {
+  const raw = '{"values":{"age":72,"sex":"Male","tracer":"Rb-82","software":"4DM","globalRest":0.76,"globalStress":1.18,"globalMfrOverride":1.55,"ladRest":0.71,"ladStress":1.12,"ladMfrOverride":1.95,"cacs":916,"restLvef":58,"stressLvef":57}}';
+  const r = parseVisionResponse('myocardial-blood-flow', raw);
+  assert.equal(r.error, null);
+  const byKey = Object.fromEntries(r.items.map((i) => [i.key, i]));
+  assert.equal(byKey.globalRest.value, '0.76');
+  assert.equal(byKey.globalStress.value, '1.18');
+  assert.equal(byKey.globalMfrOverride.selected, false); // 1.18/0.76 = 1.55 concordant
+  assert.equal(byKey.globalMfrOverride.hint, 'auto-calc');
+  assert.equal(byKey.ladMfrOverride.selected, true); // 1.12/0.71 = 1.58 vs 1.95 discordant
+  assert.equal(byKey.cacs.value, '916');
+  assert.equal(byKey.tracer.value, 'rb82');
+});
+
+test('MBF OCR normalizes noisy Stress/Rest/MBFR and Rest/Stress/MFR tables', () => {
+  const t4dm = `
+    Stress (mL/g/min) | Rest (mL/g/min) | MBFR
+    LAD | 1.12 | O.71 | 1.57
+    LCX | 1.45 | 0.87 | 1.66
+    RCA | 1.30 | 0.75 | 1.47
+    TOT | 1.18 | O.76 | 1.56
+  `;
+  const norm = normalizeMbfOcrText(t4dm);
+  assert.ok(norm.includes('Global 1.18 0.76 1.56'));
+  const r1 = parseOcrText('myocardial-blood-flow', t4dm);
+  const m1 = Object.fromEntries(r1.items.map((i) => [i.key, i]));
+  assert.equal(m1.ladStress.value, '1.12');
+  assert.equal(m1.ladRest.value, '0.71');
+  assert.equal(m1.lcxStress.value, '1.45');
+  assert.equal(m1.globalStress.value, '1.18');
+  assert.equal(m1.globalRest.value, '0.76');
+  assert.equal(m1.globalMfrOverride.selected, false);
+
+  const tQpet = `
+    Rest mL/min/g  Stress mL/min/g  MFR
+    Global .80 2.00 2.50
+    LAD 0.75 1.80 2.40
+  `;
+  const r2 = parseOcrText('myocardial-blood-flow', tQpet);
+  const m2 = Object.fromEntries(r2.items.map((i) => [i.key, i]));
+  assert.equal(m2.globalRest.value, '0.8');
+  assert.equal(m2.globalStress.value, '2');
+  assert.equal(m2.ladRest.value, '0.75');
+  assert.equal(m2.ladStress.value, '1.8');
+});
+
+test('MBF Vision JSON (adversarial): zero scores, unit-suffixed/comma strings, worstSeg & out-of-range filtering', () => {
+  const raw = JSON.stringify({
+    values: {
+      age: 5,
+      globalRest: '25 mL/min/g',
+      globalStress: '1.18 mL/min/g',
+      restLvef: 120,
+      stressLvef: 62,
+      cacs: 0,
+      sss: 0,
+      sds: 0,
+      worstSegRest: 0.78,
+      worstSegStress: 1.30,
+      worstSegMfrOverride: 1.67,
+      tidRatio: 1.15,
+    },
+  });
+  const r = parseVisionResponse('myocardial-blood-flow', raw);
+  assert.equal(r.error, null);
+  const byKey = Object.fromEntries(r.items.map((i) => [i.key, i]));
+  assert.equal(byKey.age, undefined);
+  assert.equal(byKey.globalRest, undefined);
+  assert.equal(byKey.restLvef, undefined);
+  assert.equal(byKey.globalStress.value, '1.18');
+  assert.equal(byKey.stressLvef.value, '62');
+  assert.equal(byKey.cacs.value, '0');
+  assert.equal(byKey.sss.value, '0');
+  assert.equal(byKey.sds.value, '0');
+  assert.equal(byKey.worstSegMfrOverride.selected, false);
+  assert.equal(byKey.worstSegMfrOverride.hint, 'auto-calc');
+  assert.equal(byKey.tidRatio.value, '1.15');
+
+  const rawComma = '{"values":{"cacs":"1,545","globalRest":"0,76"}}';
+  const rc = parseVisionResponse('myocardial-blood-flow', rawComma);
+  const cMap = Object.fromEntries(rc.items.map((i) => [i.key, i.value]));
+  assert.equal(cMap.cacs, '1545');
+  assert.equal(cMap.globalRest, '0.76');
+  const rawNeg = '{"values":{"cacs":-5,"sss":-1}}';
+  const rn = parseVisionResponse('myocardial-blood-flow', rawNeg);
+  assert.equal(rn.items.length, 0);
+});
+
+test('MBF OCR (adversarial): Myocardium alias, CACS 1,545, SSS/SDS, European commas, pipe single-line & bounds filtering', () => {
+  const txt = `
+    Stress Rest MBFR | LAD 1.12 0,71 1.57 | LCx 1.45 0,87 1.66 | RCA 1.30 0,75 1.47
+    Myocardium 1.18 0,76 1.56
+    CACS 1,545  SSS 6  SDS 4  Rest HR 999  Stress HR 92
+  `;
+  const r = parseOcrText('myocardial-blood-flow', txt);
+  const m = Object.fromEntries(r.items.map((i) => [i.key, i.value]));
+  assert.equal(m.ladStress, '1.12');
+  assert.equal(m.ladRest, '0.71');
+  assert.equal(m.lcxStress, '1.45');
+  assert.equal(m.rcaRest, '0.75');
+  assert.equal(m.globalStress, '1.18');
+  assert.equal(m.globalRest, '0.76');
+  assert.equal(m.cacs, '1545');
+  assert.equal(m.sss, '6');
+  assert.equal(m.sds, '4');
+  assert.equal(m.restHR, undefined); // 999 > 200 filtered
+  assert.equal(m.stressHR, '92');
+});
 
 console.log(`\nPassed ${passed} tests.\n`);

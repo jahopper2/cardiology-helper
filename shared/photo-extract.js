@@ -1,10 +1,11 @@
 /**
  * Pure photo-extraction prompt builders, Vision AI JSON parser, and OCR text
- * normalizers/parsers for Cardiology Helper (Diastolic Function & Exercise Capacity).
+ * normalizers/parsers for Cardiology Helper (Diastolic Function, Exercise Capacity & Myocardial Blood Flow).
  */
 
 import { parseQuickMeasurements } from '../modules/diastolic/engine.js';
 import { parseExerciseQuickPaste } from '../modules/exercise-capacity/engine.js';
+import { parseMbfQuickPaste } from '../modules/myocardial-blood-flow/engine.js';
 import { isNum, numVal, posNum, nonNegNum, round } from './utils.js';
 
 export const DIASTOLIC_FIELDS = {
@@ -109,6 +110,70 @@ export const EXERCISE_FIELDS = {
       ['2', '2 — Exercise-limiting'],
     ],
   },
+};
+
+export const MBF_FIELDS = {
+  age: { label: 'Age', unit: 'yr', kind: 'number', min: 18, max: 115 },
+  sex: { label: 'Sex', unit: '', kind: 'enum', options: [['male', 'Male'], ['female', 'Female']] },
+  tracer: {
+    label: 'Radiotracer',
+    unit: '',
+    kind: 'enum',
+    options: [
+      ['rb82', 'Rb-82 Chloride'],
+      ['n13', 'N-13 Ammonia'],
+      ['o15', 'O-15 Water'],
+      ['f18_flurpiridaz', 'F-18 Flurpiridaz'],
+    ],
+  },
+  software: {
+    label: 'Software',
+    unit: '',
+    kind: 'enum',
+    options: [
+      ['4dm', 'INVIA 4DM'],
+      ['qpet', 'Cedars QPET'],
+      ['ectb', 'Syntermed ECTb'],
+      ['syngo', 'Syngo.MBF'],
+      ['heartsee', 'HeartSee'],
+    ],
+  },
+  stressor: {
+    label: 'Stressor',
+    unit: '',
+    kind: 'enum',
+    options: [
+      ['regadenoson', 'Regadenoson'],
+      ['adenosine', 'Adenosine'],
+      ['dipyridamole', 'Dipyridamole'],
+      ['dobutamine', 'Dobutamine'],
+    ],
+  },
+  globalRest: { label: 'Global Rest MBF', unit: 'mL/min/g', kind: 'number', min: 0.05, max: 6 },
+  globalStress: { label: 'Global Stress MBF', unit: 'mL/min/g', kind: 'number', min: 0.05, max: 10 },
+  globalMfrOverride: { label: 'Global MFR', unit: '', kind: 'number', min: 0.2, max: 10 },
+  ladRest: { label: 'LAD Rest MBF', unit: 'mL/min/g', kind: 'number', min: 0.05, max: 6 },
+  ladStress: { label: 'LAD Stress MBF', unit: 'mL/min/g', kind: 'number', min: 0.05, max: 10 },
+  ladMfrOverride: { label: 'LAD MFR', unit: '', kind: 'number', min: 0.2, max: 10 },
+  lcxRest: { label: 'LCx Rest MBF', unit: 'mL/min/g', kind: 'number', min: 0.05, max: 6 },
+  lcxStress: { label: 'LCx Stress MBF', unit: 'mL/min/g', kind: 'number', min: 0.05, max: 10 },
+  lcxMfrOverride: { label: 'LCx MFR', unit: '', kind: 'number', min: 0.2, max: 10 },
+  rcaRest: { label: 'RCA Rest MBF', unit: 'mL/min/g', kind: 'number', min: 0.05, max: 6 },
+  rcaStress: { label: 'RCA Stress MBF', unit: 'mL/min/g', kind: 'number', min: 0.05, max: 10 },
+  rcaMfrOverride: { label: 'RCA MFR', unit: '', kind: 'number', min: 0.2, max: 10 },
+  worstSegRest: { label: 'Worst Seg Rest MBF', unit: 'mL/min/g', kind: 'number', min: 0.05, max: 6 },
+  worstSegStress: { label: 'Worst Seg Stress MBF', unit: 'mL/min/g', kind: 'number', min: 0.05, max: 10 },
+  worstSegMfrOverride: { label: 'Worst Seg MFR', unit: '', kind: 'number', min: 0.2, max: 10 },
+  restHR: { label: 'Rest HR', unit: 'bpm', kind: 'number', min: 25, max: 200 },
+  restSBP: { label: 'Rest SBP', unit: 'mm Hg', kind: 'number', min: 50, max: 280 },
+  stressHR: { label: 'Stress HR', unit: 'bpm', kind: 'number', min: 30, max: 240 },
+  stressSBP: { label: 'Stress SBP', unit: 'mm Hg', kind: 'number', min: 50, max: 300 },
+  restLvef: { label: 'Rest LVEF', unit: '%', kind: 'number', min: 5, max: 95 },
+  stressLvef: { label: 'Stress LVEF', unit: '%', kind: 'number', min: 5, max: 95 },
+  tidRatio: { label: 'TID Ratio', unit: '', kind: 'number', min: 0.5, max: 3.0 },
+  cacs: { label: 'CACS', unit: 'Agatston', kind: 'nonneg', min: 0, max: 20000 },
+  sss: { label: 'SSS', unit: 'pts', kind: 'nonneg', min: 0, max: 68 },
+  sds: { label: 'SDS', unit: 'pts', kind: 'nonneg', min: 0, max: 68 },
 };
 
 const DIASTOLIC_BUCKET_KEYS = {
@@ -322,8 +387,30 @@ function markRedundantDiastolicOverrides(items, fields, context = {}) {
   return items;
 }
 
+function markRedundantMbfOverrides(items, fields) {
+  for (const reg of ['global', 'lad', 'lcx', 'rca', 'worstSeg']) {
+    const rest = fields[`${reg}Rest`];
+    const stress = fields[`${reg}Stress`];
+    const ovr = fields[`${reg}MfrOverride`];
+    if (posNum(rest) && posNum(stress) && posNum(ovr)) {
+      if (Math.abs(stress / rest - ovr) <= 0.12) {
+        const it = items.find((x) => x.key === `${reg}MfrOverride`);
+        if (it) {
+          it.selected = false;
+          it.hint = 'auto-calc';
+        }
+      }
+    }
+  }
+  return items;
+}
+
 function buildReviewItems(moduleId, fields, source, context = {}) {
-  const dict = moduleId === 'diastolic' ? DIASTOLIC_FIELDS : EXERCISE_FIELDS;
+  const dict = moduleId === 'diastolic'
+    ? DIASTOLIC_FIELDS
+    : moduleId === 'myocardial-blood-flow'
+      ? MBF_FIELDS
+      : EXERCISE_FIELDS;
   const items = [];
   for (const [key, value] of Object.entries(fields)) {
     const meta = dict[key];
@@ -386,6 +473,26 @@ export function buildVisionPrompt(moduleId, context = {}) {
       '- Mixed-unit screens are common (e.g., Mitral E/A in m/s and TDI e\' in cm/s on the same screen). When units differ per row, include the printed unit directly in the string value (e.g., "0.96 m/s" and "6.5 cm/s").',
       '- TR velocity and PR end-diastolic velocity are always in m/s.',
       '- DT, IVRT, and Ar−A are in ms. LAVi is mL/m². LVMI is g/m². Strain values (LARS, LV GLS, apical/mid/basal LS) are in %.',
+      '- Omit any field that is not clearly visible.',
+    ].join('\n');
+  }
+
+  if (moduleId === 'myocardial-blood-flow') {
+    const keys = Object.keys(MBF_FIELDS).join(', ');
+    return [
+      'You are reading a photograph or screenshot of a cardiac PET myocardial blood flow (MBF / MFR / MBFR / CFR) workstation screen or report (e.g., INVIA 4DM, Cedars QPET, Syntermed ECTb, Siemens Syngo.MBF, HeartSee).',
+      'Extract ONLY numbers and labels explicitly visible in the image. Never calculate, estimate, or invent missing values.',
+      'CRITICAL COLUMN ORDER CHECK: Some tables display Stress | Rest | Reserve (e.g., ASNC/4DM), while others display Rest | Stress | Reserve (e.g., QPET/Syngo). Inspect the column headers carefully before mapping *Rest vs *Stress!',
+      'Return STRICT JSON ONLY (no prose outside JSON) in this exact schema:',
+      '{ "values": { ... }, "notes": "brief caveats, unclear digits, or column header order observed" }',
+      `Allowed keys inside "values": ${keys}.`,
+      'Rules:',
+      '- "tracer" must be one of: rb82, n13, o15, f18_flurpiridaz.',
+      '- "software" must be one of: 4dm, qpet, ectb, syngo, heartsee.',
+      '- "stressor" must be one of: regadenoson, adenosine, dipyridamole, dobutamine.',
+      '- "sex" must be "male" or "female".',
+      '- All *Rest and *Stress MBF values are in mL/min/g (mL/g/min).',
+      '- Map Global / Total / TOT / LV summary row to globalRest / globalStress / globalMfrOverride.',
       '- Omit any field that is not clearly visible.',
     ].join('\n');
   }
@@ -457,6 +564,50 @@ export function parseVisionResponse(moduleId, rawText, context = {}) {
       buildReviewItems('diastolic', mapped, 'Vision AI', context),
       mapped,
       context
+    );
+    return { items, rawText: String(rawText || ''), notes, error: null };
+  }
+
+  if (moduleId === 'myocardial-blood-flow') {
+    const fields = {};
+    for (const [k, v] of Object.entries(sourceObj)) {
+      const meta = MBF_FIELDS[k];
+      if (!meta || v === null || v === undefined || v === '') continue;
+      if (k === 'sex') {
+        const s = normalizeSex(v);
+        if (s) fields.sex = s;
+      } else if (k === 'tracer') {
+        const s = String(v).toLowerCase();
+        if (/flurp|f[\s-]?18|18f/.test(s)) fields.tracer = 'f18_flurpiridaz';
+        else if (/n[\s-]?13|13n|nh3|ammon/.test(s)) fields.tracer = 'n13';
+        else if (/o[\s-]?15|15o|h2o|water/.test(s)) fields.tracer = 'o15';
+        else if (/rb|rubid/.test(s)) fields.tracer = 'rb82';
+      } else if (k === 'software') {
+        const s = String(v).toLowerCase();
+        if (/4dm|corridor/.test(s)) fields.software = '4dm';
+        else if (/qpet|cedar/.test(s)) fields.software = 'qpet';
+        else if (/ectb|syntermed|emory/.test(s)) fields.software = 'ectb';
+        else if (/syngo/.test(s)) fields.software = 'syngo';
+        else if (/heartsee/.test(s)) fields.software = 'heartsee';
+      } else if (k === 'stressor') {
+        const s = String(v).toLowerCase();
+        if (/regad|lexis/.test(s)) fields.stressor = 'regadenoson';
+        else if (/aden/.test(s)) fields.stressor = 'adenosine';
+        else if (/dipyr|persan/.test(s)) fields.stressor = 'dipyridamole';
+        else if (/dobut/.test(s)) fields.stressor = 'dobutamine';
+      } else {
+        const { num: n } = parseNumWithUnit(v);
+        if (!isNum(n)) continue;
+        if (meta.kind === 'nonneg' ? nonNegNum(n) : posNum(n)) {
+          if (n >= meta.min && n <= meta.max) {
+            fields[k] = round(n, 2);
+          }
+        }
+      }
+    }
+    const items = markRedundantMbfOverrides(
+      buildReviewItems('myocardial-blood-flow', fields, 'Vision AI', context),
+      fields
     );
     return { items, rawText: String(rawText || ''), notes, error: null };
   }
@@ -627,9 +778,54 @@ export function normalizeStressOcrText(raw = '') {
     .trim();
 }
 
+export function normalizeMbfOcrText(raw = '') {
+  return String(raw || '')
+    .split(/\r?\n/)
+    .flatMap((line) => line
+      .split(/\s*\|\s*(?=(?:global|tot(?:al)?|lv(?:\s+global)?|whole\s*lv|myocardium|myo|lad|lcx|cx|circumflex|rca|worst(?:\s*seg)?|min\s*seg)\b|(?:stress\b[^|]{0,25}\brest\b|rest\b[^|]{0,25}\bstress\b))/i))
+    .map((line) => cleanNumberCommas(line)
+      .replace(/[–—−]/g, '-')
+      .replace(/\|/g, ' ')
+      .replace(/\b[Oo](\.\d+)/g, '0$1')
+      .replace(/(\s|^)(\.\d+)/g, '$10$2')
+      .replace(/m\s*l\s*\/\s*(?:min\s*\/\s*g|g\s*\/\s*min)/gi, ' ')
+      .replace(/\b(?:ml\/g|cc\/min\/g)\b/gi, ' ')
+      .replace(/\blcx\b|\bcx\b/gi, 'LCx')
+      .replace(/^\s*(?:tot(?:al)?|lv(?:\s+global)?|whole\s*lv|myocardium|myo|global)\b/i, 'Global')
+      .replace(/\s{2,}/g, ' ')
+      .trim()
+    )
+    .filter(Boolean)
+    .join('\n');
+}
+
 export function parseOcrText(moduleId, rawText, context = {}) {
   const raw = String(rawText || '').trim();
   if (!raw) return { items: [], rawText: '', normalizedText: '', notes: '' };
+
+  if (moduleId === 'myocardial-blood-flow') {
+    const normalizedText = normalizeMbfOcrText(raw);
+    const { fields } = parseMbfQuickPaste(normalizedText);
+    const cleaned = {};
+    for (const [k, v] of Object.entries(fields)) {
+      const meta = MBF_FIELDS[k];
+      if (!meta) continue;
+      if (meta.kind === 'enum') {
+        if (meta.options && meta.options.some(([opt]) => opt === v)) {
+          cleaned[k] = v;
+        }
+      } else if (meta.kind === 'nonneg') {
+        if (nonNegNum(v) && v >= meta.min && v <= meta.max) cleaned[k] = v;
+      } else if (posNum(v) && v >= meta.min && v <= meta.max) {
+        cleaned[k] = v;
+      }
+    }
+    const items = markRedundantMbfOverrides(
+      buildReviewItems('myocardial-blood-flow', cleaned, 'On-Device OCR', context),
+      cleaned
+    );
+    return { items, rawText: raw, normalizedText, notes: '' };
+  }
 
   if (moduleId === 'diastolic') {
     const targetUnit = context.velocityUnit === 'm/s' ? 'm/s' : 'cm/s';
