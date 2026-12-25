@@ -9,10 +9,12 @@
 
 import { diastolicModule } from './diastolic/ui.js';
 import { exerciseCapacityModule } from './exercise-capacity/ui.js';
+import { myocardialBloodFlowModule } from './myocardial-blood-flow/ui.js';
 
 export const MODULES = [
   diastolicModule,
   exerciseCapacityModule,
+  myocardialBloodFlowModule,
 ];
 
 export const PLANNED_MODULES = [

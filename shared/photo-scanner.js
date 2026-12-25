@@ -382,7 +382,7 @@ export function openPhotoScanner({ moduleId, title, context, onApply }) {
   let rotatedCanvas = null;
   let rotationDeg = 0;
   let crop = { x: 0, y: 0, w: 1, h: 1 };
-  let invertDark = moduleId === 'diastolic';
+  let invertDark = moduleId === 'diastolic' || moduleId === 'myocardial-blood-flow';
   let extractedItems = [];
   let isBusy = false;
   let isClosed = false;
@@ -469,7 +469,7 @@ export function openPhotoScanner({ moduleId, title, context, onApply }) {
         <div id="psDropZone" class="rounded-xl border border-dashed border-[var(--border)] bg-[var(--background)] p-4 text-center space-y-3">
           <div id="psEmptyPrompt" class="space-y-3">
             <div class="text-xs text-[var(--muted-foreground)]">
-              Snap a photo of the echo screen or stress test printout, choose from library, drop an image, or press <span class="font-mono">Ctrl/⌘+V</span>.
+              Snap a photo of the echo screen, stress test printout, or PET MBF table, choose from library, drop an image, or press <span class="font-mono">Ctrl/⌘+V</span>.
             </div>
             <div class="flex flex-wrap items-center justify-center gap-2">
               <button id="psTakePhotoBtn" type="button"
@@ -545,7 +545,7 @@ export function openPhotoScanner({ moduleId, title, context, onApply }) {
           </button>
           <div id="psRawPanel" class="hidden px-3 pb-3 space-y-2">
             <p class="text-xs text-[var(--muted-foreground)] m-0">Fix any misread digits or paste OCR/JSON text directly, then click Re-Parse.</p>
-            <textarea id="psRawText" rows="4" placeholder="Paste or edit extracted echo / stress test text or JSON…"
+            <textarea id="psRawText" rows="4" placeholder="Paste or edit extracted echo, stress test, or PET MBF text or JSON…"
               class="field-input w-full rounded-lg p-2 text-xs font-mono"></textarea>
             <div class="flex justify-end">
               <button id="psReParseBtn" type="button"
@@ -697,7 +697,7 @@ export function openPhotoScanner({ moduleId, title, context, onApply }) {
         </label>
         <div class="flex items-center gap-1.5 shrink-0">
           ${editorHtml}
-          <span data-unit-for="${esc(it.key)}" class="text-xs text-[var(--muted-foreground)] w-10 truncate">${esc(it.unit || '')}</span>
+          <span data-unit-for="${esc(it.key)}" class="text-xs text-[var(--muted-foreground)] w-14 sm:w-16 truncate">${esc(it.unit || '')}</span>
         </div>
       </div>`;
     }).join('');
