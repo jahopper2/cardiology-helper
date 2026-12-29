@@ -632,11 +632,41 @@ test('Clipboard helper: extractImageFromDataTransfer prioritizes image/png, fall
   };
   assert.equal(extractImageFromDataTransfer(textOnly), null);
   assert.equal(extractImageFromDataTransfer(null), null);
+
+  // Skips 0-byte PNG stub and falls back to valid JPEG; handles uppercase IMAGE/PNG; ranks files
+  const zeroPng = { name: 'empty.png', type: 'image/png', size: 0 };
+  const validJpg = { name: 'valid.jpg', type: 'image/jpeg', size: 128 };
+  const withZero = {
+    items: [
+      { type: 'image/png', getAsFile: () => zeroPng },
+      { type: 'image/jpeg', getAsFile: () => validJpg },
+    ],
+    files: [],
+  };
+  assert.equal(extractImageFromDataTransfer(withZero), validJpg);
+
+  const upperMime = {
+    items: [{ type: 'IMAGE/PNG', getAsFile: () => ({ name: 'u.png', type: 'IMAGE/PNG', size: 64 }) }],
+    files: [],
+  };
+  assert.equal(extractImageFromDataTransfer(upperMime).name, 'u.png');
+
+  const rankedFiles = {
+    items: [],
+    files: [
+      { name: 'scan.tiff', type: 'image/tiff', size: 200 },
+      { name: 'empty.png', type: 'image/png', size: 0 },
+      { name: 'scan.png', type: 'image/png', size: 200 },
+    ],
+  };
+  assert.equal(extractImageFromDataTransfer(rankedFiles).name, 'scan.png');
 });
 
 try {
   const pngBlob = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
   const tiffBlob = new Blob([new Uint8Array([73, 73])], { type: 'image/tiff' });
+  const jpegBlob = new Blob([new Uint8Array([255, 216, 255])], { type: 'image/jpeg' });
+  const emptyBlob = new Blob([], { type: 'image/png' });
   const extracted = await extractImageFromClipboardItems([
     {
       types: ['text/plain', 'image/tiff', 'image/png'],
@@ -647,6 +677,30 @@ try {
   assert.equal(extracted.type, 'image/png');
   assert.equal(extracted.name, 'screenshot.png');
 
+  // Falls back to image/jpeg when image/png getType rejects
+  const recovered = await extractImageFromClipboardItems([
+    {
+      types: ['image/png', 'image/jpeg'],
+      getType: async (t) => {
+        if (t === 'image/png') throw new Error('decode failed');
+        return jpegBlob;
+      },
+    },
+  ]);
+  assert.ok(recovered);
+  assert.equal(recovered.type, 'image/jpeg');
+  assert.equal(recovered.name, 'screenshot.jpg');
+
+  // Skips 0-byte blob and returns next valid candidate
+  const nonEmpty = await extractImageFromClipboardItems([
+    {
+      types: ['image/png', 'image/jpeg'],
+      getType: async (t) => (t === 'image/png' ? emptyBlob : jpegBlob),
+    },
+  ]);
+  assert.ok(nonEmpty);
+  assert.equal(nonEmpty.type, 'image/jpeg');
+
   const none = await extractImageFromClipboardItems([
     {
       types: ['text/plain', 'text/html'],
@@ -656,9 +710,9 @@ try {
   assert.equal(none, null);
 
   passed++;
-  console.log('  ✓ Clipboard helper: extractImageFromClipboardItems prefers image/png and ignores text-only');
+  console.log('  ✓ Clipboard helper: extractImageFromClipboardItems prefers image/png, falls back cleanly & skips 0-byte blobs');
 } catch (err) {
-  console.error('  ✗ Clipboard helper: extractImageFromClipboardItems prefers image/png and ignores text-only');
+  console.error('  ✗ Clipboard helper: extractImageFromClipboardItems prefers image/png, falls back cleanly & skips 0-byte blobs');
   console.error(`    ${err.message}`);
   process.exitCode = 1;
 }
