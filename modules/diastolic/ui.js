@@ -1,6 +1,6 @@
 // Module 1: Diastolic Function & HFpEF Grader (auto-migrated modular wrapper)
 import { openPhotoScanner, closePhotoScanner } from '../../shared/photo-scanner.js';
-const TEMPLATE_HTML = "<div class=\"space-y-4\"><!-- Header -->\n    <header class=\"flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3 pb-3 border-b border-[var(--border)]\">\n      <div class=\"min-w-0\">\n        <div class=\"flex flex-wrap items-center gap-2\">\n          <h1 class=\"text-lg sm:text-xl font-semibold tracking-tight text-[var(--foreground)]\">\n            2025 ASE LV Diastolic Function &amp; HFpEF Grader\n          </h1>\n          <span class=\"text-xs font-medium px-2 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]\">\n            JASE July 2025\n          </span>\n        </div>\n        <p class=\"text-xs text-[var(--muted-foreground)] mt-1\">\n          Nagueh et al., <em>J Am Soc Echocardiogr</em> 2025;38(7):537–569 · Unified resting LAP algorithm, special populations, exercise echo, HFpEF &amp; amyloidosis screening\n        </p>\n      </div>\n      <div class=\"flex flex-wrap items-center gap-2 shrink-0\">\n        <button id=\"scanPhotoBtn\" type=\"button\"\n          class=\"inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition-colors cursor-pointer\">\n          <svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z\"/><circle cx=\"12\" cy=\"13\" r=\"4\"/></svg>\n          Scan Photo\n        </button>\n        <button id=\"togglePasteBtn\" type=\"button\"\n          class=\"px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition-colors cursor-pointer\">\n          Quick Paste\n        </button>\n        <select id=\"presetSelect\" aria-label=\"Load Clinical Vignette\"\n          class=\"field-input rounded-lg px-2.5 py-1.5 text-xs font-medium w-full sm:w-auto sm:min-w-[270px]\">\n          <option value=\"\">Load Clinical Vignette…</option>\n          <option value=\"normal_young\">Normal Adult (Age 32 · Normal DF)</option>\n          <option value=\"grade1_symptomatic\">Grade 1 — Symptomatic HFpEF Workup</option>\n          <option value=\"grade2_lars\">Grade 2 — 2/3 Primary + LARS 15%</option>\n          <option value=\"grade3_restrictive\">Grade 3 — Restrictive (All 3 + E/A 2.4)</option>\n          <option value=\"missing_tr_lvedp\">Missing TR Jet + Isolated ↑LVEDP</option>\n          <option value=\"af_borderline\">Atrial Fibrillation — 2/4 + Secondary ↑LAP</option>\n          <option value=\"mac_ivrt\">Moderate MAC — E/A 1.2 + IVRT 72 ms</option>\n          <option value=\"ph_group2\">Pulmonary HTN — Postcapillary (Group II)</option>\n          <option value=\"constriction_def\">Constrictive Pericarditis (100% PPV)</option>\n          <option value=\"exercise_pos\">Diastolic Exercise Echo — Positive HFpEF</option>\n          <option value=\"hfpef_confirmed\">HFpEF Confirmed (H₂FPEF 9/9)</option>\n          <option value=\"amyloid_redflag\">Cardiac Amyloidosis (Apical Sparing + 5-5-5)</option>\n        </select>\n        <button id=\"clearBtn\" type=\"button\" title=\"Reset current tab (Alt+R)\"\n          class=\"px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition-colors cursor-pointer\">\n          Reset\n        </button>\n      </div>\n    </header>\n    <div id=\"scanFeedback\" class=\"hidden\"></div>\n\n    <!-- Collapsible Smart Quick-Paste Bar -->\n    <section id=\"quickPasteBar\" class=\"hidden rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 space-y-2\">\n      <div class=\"flex flex-wrap items-center justify-between gap-2\">\n        <label for=\"quickPasteInput\" class=\"text-xs font-semibold text-[var(--foreground)]\">\n          Smart Measurement Quick-Paste <span class=\"font-normal text-[var(--muted-foreground)]\">(paste echo workstation values or shorthand)</span>\n        </label>\n        <button id=\"pasteExampleBtn\" type=\"button\" class=\"text-xs text-[var(--link)] hover:underline cursor-pointer\">Insert sample</button>\n      </div>\n      <div class=\"flex flex-col sm:flex-row gap-2\">\n        <input id=\"quickPasteInput\" type=\"text\"\n          placeholder=\"e.g. Age 68, E 96, A 72, sep e' 5.0, lat e' 6.6, TR 2.4, RAP 5, LARS 15%, LAVi 38, IVRT 68, Ar-A 35\"\n          class=\"field-input flex-1 rounded-lg px-3 py-1.5 text-xs font-mono\" />\n        <button id=\"parsePasteBtn\" type=\"button\"\n          class=\"px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity cursor-pointer shrink-0\">\n          Parse &amp; Fill\n        </button>\n      </div>\n      <div id=\"pasteFeedback\" class=\"flex flex-wrap gap-1.5 text-xs empty:hidden\"></div>\n    </section>\n\n    <!-- Pathway Tabs -->\n    <nav aria-label=\"Clinical Pathways\" class=\"tab-scroll flex items-center gap-1.5 overflow-x-auto md:overflow-visible md:flex-wrap pb-1 md:pb-0 whitespace-nowrap\">\n      <button data-tab=\"sinus\" class=\"tab-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer\">Sinus Rhythm <span class=\"opacity-70\">(Fig. 3)</span></button>\n      <button data-tab=\"af\" class=\"tab-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer\">Atrial Fibrillation <span class=\"opacity-70\">(Fig. 8)</span></button>\n      <button data-tab=\"mac\" class=\"tab-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer\">Mod/Severe MAC <span class=\"opacity-70\">(Fig. 4)</span></button>\n      <button data-tab=\"ph\" class=\"tab-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer\">Pulmonary HTN <span class=\"opacity-70\">(Fig. 6)</span></button>\n      <button data-tab=\"htx\" class=\"tab-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer\">Heart Transplant <span class=\"opacity-70\">(Fig. 5)</span></button>\n      <button data-tab=\"constriction\" class=\"tab-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer\">Constriction vs RCM <span class=\"opacity-70\">(Fig. 7)</span></button>\n      <button data-tab=\"exercise\" class=\"tab-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer\">Exercise Echo <span class=\"opacity-70\">(Sec. 13)</span></button>\n      <button data-tab=\"hfpef\" class=\"tab-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer\">HFpEF &amp; Amyloid <span class=\"opacity-70\">(Fig. 9)</span></button>\n      <button data-tab=\"special\" class=\"tab-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer\">Valves &amp; Devices <span class=\"opacity-70\">(Table 7)</span></button>\n      <button data-tab=\"reference\" class=\"tab-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer\">Reference Tables <span class=\"opacity-70\">(Tables 5–6)</span></button>\n    </nav>\n\n    <!-- Main Dynamic Workspace -->\n    <div id=\"appRoot\" class=\"min-w-0\"></div>\n\n    <!-- Footer with Keyboard Shortcuts -->\n    <footer class=\"pt-2 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]\">\n      <span>Clinical decision-support reference based on 2025 ASE Guidelines (doi:10.1016/j.echo.2025.03.011). Correlate with rhythm, blood pressure, and image quality.</span>\n      <span class=\"font-mono\">Shortcuts: Ctrl/⌘+Shift+C Copy Report · Alt+R Reset</span>\n    </footer></div>";
+const TEMPLATE_HTML = "<div class=\"space-y-4\"><!-- Header -->\n    <header class=\"flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3 pb-3 border-b border-[var(--border)]\">\n      <div class=\"min-w-0\">\n        <div class=\"flex flex-wrap items-center gap-2\">\n          <h1 class=\"text-lg sm:text-xl font-semibold tracking-tight text-[var(--foreground)]\">\n            2025 ASE LV Diastolic Function &amp; HFpEF Grader\n          </h1>\n          <span class=\"text-xs font-medium px-2 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]\">\n            JASE July 2025\n          </span>\n        </div>\n        <p class=\"text-xs text-[var(--muted-foreground)] mt-1\">\n          Nagueh et al., <em>J Am Soc Echocardiogr</em> 2025;38(7):537–569 · Unified resting LAP algorithm, special populations, exercise echo, HFpEF &amp; amyloidosis screening\n        </p>\n      </div>\n      <div class=\"flex flex-wrap items-center gap-2 shrink-0\">\n        <button id=\"scanPhotoBtn\" type=\"button\" title=\"Take photo, upload image, or paste screenshot (Ctrl/⌘+V)\"\n          class=\"inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition-colors cursor-pointer\">\n          <svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z\"/><circle cx=\"12\" cy=\"13\" r=\"4\"/></svg>\n          Scan Photo\n        </button>\n        <button id=\"togglePasteBtn\" type=\"button\"\n          class=\"px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition-colors cursor-pointer\">\n          Quick Paste\n        </button>\n        <select id=\"presetSelect\" aria-label=\"Load Clinical Vignette\"\n          class=\"field-input rounded-lg px-2.5 py-1.5 text-xs font-medium w-full sm:w-auto sm:min-w-[270px]\">\n          <option value=\"\">Load Clinical Vignette…</option>\n          <option value=\"normal_young\">Normal Adult (Age 32 · Normal DF)</option>\n          <option value=\"grade1_symptomatic\">Grade 1 — Symptomatic HFpEF Workup</option>\n          <option value=\"grade2_lars\">Grade 2 — 2/3 Primary + LARS 15%</option>\n          <option value=\"grade3_restrictive\">Grade 3 — Restrictive (All 3 + E/A 2.4)</option>\n          <option value=\"missing_tr_lvedp\">Missing TR Jet + Isolated ↑LVEDP</option>\n          <option value=\"af_borderline\">Atrial Fibrillation — 2/4 + Secondary ↑LAP</option>\n          <option value=\"mac_ivrt\">Moderate MAC — E/A 1.2 + IVRT 72 ms</option>\n          <option value=\"ph_group2\">Pulmonary HTN — Postcapillary (Group II)</option>\n          <option value=\"constriction_def\">Constrictive Pericarditis (100% PPV)</option>\n          <option value=\"exercise_pos\">Diastolic Exercise Echo — Positive HFpEF</option>\n          <option value=\"hfpef_confirmed\">HFpEF Confirmed (H₂FPEF 9/9)</option>\n          <option value=\"amyloid_redflag\">Cardiac Amyloidosis (Apical Sparing + 5-5-5)</option>\n        </select>\n        <button id=\"clearBtn\" type=\"button\" title=\"Reset current tab (Alt+R)\"\n          class=\"px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition-colors cursor-pointer\">\n          Reset\n        </button>\n      </div>\n    </header>\n    <div id=\"scanFeedback\" class=\"hidden\"></div>\n\n    <!-- Collapsible Smart Quick-Paste Bar -->\n    <section id=\"quickPasteBar\" class=\"hidden rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 space-y-2\">\n      <div class=\"flex flex-wrap items-center justify-between gap-2\">\n        <label for=\"quickPasteInput\" class=\"text-xs font-semibold text-[var(--foreground)]\">\n          Smart Measurement Quick-Paste <span class=\"font-normal text-[var(--muted-foreground)]\">(paste echo workstation values or shorthand)</span>\n        </label>\n        <button id=\"pasteExampleBtn\" type=\"button\" class=\"text-xs text-[var(--link)] hover:underline cursor-pointer\">Insert sample</button>\n      </div>\n      <div class=\"flex flex-col sm:flex-row gap-2\">\n        <input id=\"quickPasteInput\" type=\"text\"\n          placeholder=\"e.g. Age 68, E 96, A 72, sep e' 5.0, lat e' 6.6, TR 2.4, RAP 5, LARS 15%, LAVi 38, IVRT 68, Ar-A 35\"\n          class=\"field-input flex-1 rounded-lg px-3 py-1.5 text-xs font-mono\" />\n        <button id=\"parsePasteBtn\" type=\"button\"\n          class=\"px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity cursor-pointer shrink-0\">\n          Parse &amp; Fill\n        </button>\n      </div>\n      <div id=\"pasteFeedback\" class=\"flex flex-wrap gap-1.5 text-xs empty:hidden\"></div>\n    </section>\n\n    <!-- Pathway Tabs -->\n    <nav aria-label=\"Clinical Pathways\" class=\"tab-scroll flex items-center gap-1.5 overflow-x-auto md:overflow-visible md:flex-wrap pb-1 md:pb-0 whitespace-nowrap\">\n      <button data-tab=\"sinus\" class=\"tab-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer\">Sinus Rhythm <span class=\"opacity-70\">(Fig. 3)</span></button>\n      <button data-tab=\"af\" class=\"tab-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer\">Atrial Fibrillation <span class=\"opacity-70\">(Fig. 8)</span></button>\n      <button data-tab=\"mac\" class=\"tab-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer\">Mod/Severe MAC <span class=\"opacity-70\">(Fig. 4)</span></button>\n      <button data-tab=\"ph\" class=\"tab-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer\">Pulmonary HTN <span class=\"opacity-70\">(Fig. 6)</span></button>\n      <button data-tab=\"htx\" class=\"tab-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer\">Heart Transplant <span class=\"opacity-70\">(Fig. 5)</span></button>\n      <button data-tab=\"constriction\" class=\"tab-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer\">Constriction vs RCM <span class=\"opacity-70\">(Fig. 7)</span></button>\n      <button data-tab=\"exercise\" class=\"tab-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer\">Exercise Echo <span class=\"opacity-70\">(Sec. 13)</span></button>\n      <button data-tab=\"hfpef\" class=\"tab-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer\">HFpEF &amp; Amyloid <span class=\"opacity-70\">(Fig. 9)</span></button>\n      <button data-tab=\"special\" class=\"tab-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer\">Valves &amp; Devices <span class=\"opacity-70\">(Table 7)</span></button>\n      <button data-tab=\"reference\" class=\"tab-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer\">Reference Tables <span class=\"opacity-70\">(Tables 5–6)</span></button>\n    </nav>\n\n    <!-- Main Dynamic Workspace -->\n    <div id=\"appRoot\" class=\"min-w-0\"></div>\n\n    <!-- Footer with Keyboard Shortcuts -->\n    <footer class=\"pt-2 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]\">\n      <span>Clinical decision-support reference based on 2025 ASE Guidelines (doi:10.1016/j.echo.2025.03.011). Correlate with rhythm, blood pressure, and image quality.</span>\n      <span class=\"font-mono\">Shortcuts: Ctrl/⌘+Shift+C Copy Report · Alt+R Reset</span>\n    </footer></div>";
 
 // ============================================================================
 // 2025 ASE DIASTOLIC FUNCTION, LAP, HFpEF & AMYLOIDOSIS ENGINE
@@ -2313,50 +2313,54 @@ function bindFormHandlers() {
 
 let scanFeedbackTimer = null;
 
+function openDiastolicScanner(container, initialFile) {
+  const byId = (id) => container.querySelector('#' + id);
+  openPhotoScanner({
+    moduleId: 'diastolic',
+    title: 'Scan Echo Measurements',
+    initialFile,
+    context: () => {
+      const targetBucket = state.tab === 'reference' ? state.sinus : getActiveStateBucket();
+      return {
+        activeTab: state.tab,
+        hfSub: state.hfSub,
+        specialSub: state.specialSub,
+        velocityUnit: targetBucket?.velocityUnit || 'cm/s',
+      };
+    },
+    onApply(fields) {
+      const targetTab = state.tab === 'reference' ? 'sinus' : state.tab;
+      if (state.tab !== targetTab) state.tab = targetTab;
+      const bucket = getActiveStateBucket();
+      if (!bucket) return;
+      let applied = 0;
+      for (const [k, v] of Object.entries(fields)) {
+        if (k in bucket) {
+          bucket[k] = typeof bucket[k] === 'boolean' ? Boolean(v) : String(v);
+          applied++;
+        }
+      }
+      if (fields.patientAge && targetTab === 'sinus' && bucket.ageCutoffMode === 'standard') {
+        bucket.ageCutoffMode = 'auto';
+      }
+      const ps = byId('presetSelect');
+      if (ps) ps.value = '';
+      const sf = byId('scanFeedback');
+      if (sf && applied > 0) {
+        if (scanFeedbackTimer) clearTimeout(scanFeedbackTimer);
+        sf.className = 'pill-norm inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium';
+        sf.textContent = `✓ Populated ${applied} ${applied === 1 ? 'value' : 'values'} from photo scan`;
+        scanFeedbackTimer = setTimeout(() => { if (sf) sf.className = 'hidden'; }, 4500);
+      }
+      mountTab();
+    },
+  });
+}
+
 function bindModuleChrome(container) {
   const byId = (id) => container.querySelector('#' + id);
 
-  byId('scanPhotoBtn')?.addEventListener('click', () => {
-    openPhotoScanner({
-      moduleId: 'diastolic',
-      title: 'Scan Echo Measurements',
-      context: () => {
-        const targetBucket = state.tab === 'reference' ? state.sinus : getActiveStateBucket();
-        return {
-          activeTab: state.tab,
-          hfSub: state.hfSub,
-          specialSub: state.specialSub,
-          velocityUnit: targetBucket?.velocityUnit || 'cm/s',
-        };
-      },
-      onApply(fields) {
-        const targetTab = state.tab === 'reference' ? 'sinus' : state.tab;
-        if (state.tab !== targetTab) state.tab = targetTab;
-        const bucket = getActiveStateBucket();
-        if (!bucket) return;
-        let applied = 0;
-        for (const [k, v] of Object.entries(fields)) {
-          if (k in bucket) {
-            bucket[k] = typeof bucket[k] === 'boolean' ? Boolean(v) : String(v);
-            applied++;
-          }
-        }
-        if (fields.patientAge && targetTab === 'sinus' && bucket.ageCutoffMode === 'standard') {
-          bucket.ageCutoffMode = 'auto';
-        }
-        const ps = byId('presetSelect');
-        if (ps) ps.value = '';
-        const sf = byId('scanFeedback');
-        if (sf && applied > 0) {
-          if (scanFeedbackTimer) clearTimeout(scanFeedbackTimer);
-          sf.className = 'pill-norm inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium';
-          sf.textContent = `✓ Populated ${applied} ${applied === 1 ? 'value' : 'values'} from photo scan`;
-          scanFeedbackTimer = setTimeout(() => { if (sf) sf.className = 'hidden'; }, 4500);
-        }
-        mountTab();
-      },
-    });
-  });
+  byId('scanPhotoBtn')?.addEventListener('click', () => openDiastolicScanner(container));
 
   byId('togglePasteBtn')?.addEventListener('click', () => {
     const bar = byId('quickPasteBar');
@@ -2466,6 +2470,9 @@ export const diastolicModule = {
       },
       reset() {
         resetActiveTab();
+      },
+      openScanner(initialFile) {
+        openDiastolicScanner(container, initialFile);
       },
     };
   },

@@ -716,7 +716,7 @@ function buildModuleShellHtml() {
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2 shrink-0">
-        <button id="exScanPhotoBtn" type="button"
+        <button id="exScanPhotoBtn" type="button" title="Take photo, upload image, or paste screenshot (Ctrl/⌘+V)"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] cursor-pointer">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
           Scan Photo
@@ -777,44 +777,47 @@ function buildModuleShellHtml() {
   </div>`;
 }
 
-function bindChrome() {
-  byId('exScanPhotoBtn')?.addEventListener('click', () => {
-    openPhotoScanner({
-      moduleId: 'exercise-capacity',
-      title: 'Scan Stress Test Data',
-      context: () => ({
-        subTab: state.subTab,
-        speedUnit: state.stress.speedUnit,
-        weightUnit: state.stress.weightUnit,
-      }),
-      onApply(fields) {
-        state.subTab = 'stress';
-        const ps = byId('exPresetSelect');
-        if (ps) ps.value = '';
-        let applied = 0;
-        for (const [k, v] of Object.entries(fields)) {
-          if (k in state.stress) {
-            state.stress[k] = typeof state.stress[k] === 'boolean' ? Boolean(v) : String(v);
-            applied++;
-          }
+function openExerciseScanner(initialFile) {
+  openPhotoScanner({
+    moduleId: 'exercise-capacity',
+    title: 'Scan Stress Test Data',
+    initialFile,
+    context: () => ({
+      subTab: state.subTab,
+      speedUnit: state.stress.speedUnit,
+      weightUnit: state.stress.weightUnit,
+    }),
+    onApply(fields) {
+      state.subTab = 'stress';
+      const ps = byId('exPresetSelect');
+      if (ps) ps.value = '';
+      let applied = 0;
+      for (const [k, v] of Object.entries(fields)) {
+        if (k in state.stress) {
+          state.stress[k] = typeof state.stress[k] === 'boolean' ? Boolean(v) : String(v);
+          applied++;
         }
-        if ((fields.duration || fields.watts || fields.speed) && fields.directMets === undefined) {
-          state.stress.directMets = '';
-        }
-        if (fields.protocol === 'direct') {
-          state.stress.duration = '';
-        }
-        const sf = byId('exScanFeedback');
-        if (sf && applied > 0) {
-          if (exScanFeedbackTimer) clearTimeout(exScanFeedbackTimer);
-          sf.className = 'pill-norm inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium';
-          sf.textContent = `✓ Populated ${applied} ${applied === 1 ? 'value' : 'values'} from photo scan`;
-          exScanFeedbackTimer = setTimeout(() => { if (sf) sf.className = 'hidden'; }, 4500);
-        }
-        mountSubTab();
-      },
-    });
+      }
+      if ((fields.duration || fields.watts || fields.speed) && fields.directMets === undefined) {
+        state.stress.directMets = '';
+      }
+      if (fields.protocol === 'direct') {
+        state.stress.duration = '';
+      }
+      const sf = byId('exScanFeedback');
+      if (sf && applied > 0) {
+        if (exScanFeedbackTimer) clearTimeout(exScanFeedbackTimer);
+        sf.className = 'pill-norm inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium';
+        sf.textContent = `✓ Populated ${applied} ${applied === 1 ? 'value' : 'values'} from photo scan`;
+        exScanFeedbackTimer = setTimeout(() => { if (sf) sf.className = 'hidden'; }, 4500);
+      }
+      mountSubTab();
+    },
   });
+}
+
+function bindChrome() {
+  byId('exScanPhotoBtn')?.addEventListener('click', () => openExerciseScanner());
 
   byId('exTogglePasteBtn')?.addEventListener('click', () => {
     const bar = byId('exQuickPasteBar');
@@ -912,6 +915,9 @@ export const exerciseCapacityModule = {
       },
       reset() {
         resetModule();
+      },
+      openScanner(initialFile) {
+        openExerciseScanner(initialFile);
       },
     };
   },

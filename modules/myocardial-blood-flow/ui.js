@@ -1757,7 +1757,7 @@ function buildModuleShellHtml() {
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2 shrink-0">
-        <button id="mbfScanPhotoBtn" type="button"
+        <button id="mbfScanPhotoBtn" type="button" title="Take photo, upload image, or paste screenshot (Ctrl/⌘+V)"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] cursor-pointer">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
           Scan Photo
@@ -1824,45 +1824,48 @@ function buildModuleShellHtml() {
   </div>`;
 }
 
-function bindChrome() {
-  byId('mbfScanPhotoBtn')?.addEventListener('click', () => {
-    openPhotoScanner({
-      moduleId: 'myocardial-blood-flow',
-      title: 'Scan PET MBF Table',
-      context: () => ({
-        tracer: state.interp.tracer,
-        software: state.interp.software,
-      }),
-      onApply(fields) {
-        state.subTab = 'interpreter';
-        const ps = byId('mbfPresetSelect');
-        if (ps) ps.value = '';
-        let applied = 0;
-        for (const [k, v] of Object.entries(fields)) {
-          if (k in state.interp) {
-            state.interp[k] = typeof state.interp[k] === 'boolean' ? Boolean(v) : String(v);
-            applied++;
-          }
+function openMbfScanner(initialFile) {
+  openPhotoScanner({
+    moduleId: 'myocardial-blood-flow',
+    title: 'Scan PET MBF Table',
+    initialFile,
+    context: () => ({
+      tracer: state.interp.tracer,
+      software: state.interp.software,
+    }),
+    onApply(fields) {
+      state.subTab = 'interpreter';
+      const ps = byId('mbfPresetSelect');
+      if (ps) ps.value = '';
+      let applied = 0;
+      for (const [k, v] of Object.entries(fields)) {
+        if (k in state.interp) {
+          state.interp[k] = typeof state.interp[k] === 'boolean' ? Boolean(v) : String(v);
+          applied++;
         }
-        for (const reg of ['global', 'lad', 'lcx', 'rca', 'worstSeg']) {
-          if (fields[`${reg}Rest`] !== undefined && fields[`${reg}Stress`] !== undefined && fields[`${reg}MfrOverride`] === undefined) {
-            state.interp[`${reg}MfrOverride`] = '';
-          }
+      }
+      for (const reg of ['global', 'lad', 'lcx', 'rca', 'worstSeg']) {
+        if (fields[`${reg}Rest`] !== undefined && fields[`${reg}Stress`] !== undefined && fields[`${reg}MfrOverride`] === undefined) {
+          state.interp[`${reg}MfrOverride`] = '';
         }
-        if (fields.worstSegRest !== undefined || fields.worstSegStress !== undefined || fields.worstSegMfrOverride !== undefined) {
-          state.worstSegOpen = true;
-        }
-        const sf = byId('mbfScanFeedback');
-        if (sf && applied > 0) {
-          if (mbfScanFeedbackTimer) clearTimeout(mbfScanFeedbackTimer);
-          sf.className = 'pill-norm inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium';
-          sf.textContent = `✓ Populated ${applied} ${applied === 1 ? 'value' : 'values'} from photo scan`;
-          mbfScanFeedbackTimer = setTimeout(() => { if (sf) sf.className = 'hidden'; }, 4500);
-        }
-        mountSubTab();
-      },
-    });
+      }
+      if (fields.worstSegRest !== undefined || fields.worstSegStress !== undefined || fields.worstSegMfrOverride !== undefined) {
+        state.worstSegOpen = true;
+      }
+      const sf = byId('mbfScanFeedback');
+      if (sf && applied > 0) {
+        if (mbfScanFeedbackTimer) clearTimeout(mbfScanFeedbackTimer);
+        sf.className = 'pill-norm inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium';
+        sf.textContent = `✓ Populated ${applied} ${applied === 1 ? 'value' : 'values'} from photo scan`;
+        mbfScanFeedbackTimer = setTimeout(() => { if (sf) sf.className = 'hidden'; }, 4500);
+      }
+      mountSubTab();
+    },
   });
+}
+
+function bindChrome() {
+  byId('mbfScanPhotoBtn')?.addEventListener('click', () => openMbfScanner());
 
   byId('mbfTogglePasteBtn')?.addEventListener('click', () => {
     const bar = byId('mbfQuickPasteBar');
@@ -1970,6 +1973,9 @@ export const myocardialBloodFlowModule = {
       },
       reset() {
         resetModule();
+      },
+      openScanner(initialFile) {
+        openMbfScanner(initialFile);
       },
     };
   },
