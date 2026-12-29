@@ -40,6 +40,78 @@ export function closePhotoScanner() {
   }
 }
 
+export function isPhotoScannerOpen() {
+  return typeof activeCloseFn === 'function';
+}
+
+const PREFERRED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/bmp'];
+const PASTE_CATCHER_HTML = 'Click or tap here, then press <span class="font-mono font-semibold text-[var(--foreground)]">Ctrl/⌘+V</span> (or right-click / long-press → Paste)';
+
+function mimeRank(mime) {
+  const clean = String(mime || '').toLowerCase();
+  const idx = PREFERRED_IMAGE_TYPES.indexOf(clean);
+  return idx === -1 ? PREFERRED_IMAGE_TYPES.length : idx;
+}
+
+function extForMime(mime) {
+  const clean = String(mime || '').toLowerCase();
+  if (clean === 'image/jpeg') return 'jpg';
+  const sub = clean.split('/')[1] || 'png';
+  return sub.replace(/[^a-z0-9]/g, '') || 'png';
+}
+
+export function extractImageFromDataTransfer(clipboardData) {
+  if (!clipboardData) return null;
+  const items = clipboardData.items;
+  if (items && items.length) {
+    const candidates = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item && typeof item.type === 'string' && item.type.toLowerCase().startsWith('image/')) {
+        candidates.push(item);
+      }
+    }
+    candidates.sort((a, b) => mimeRank(a.type) - mimeRank(b.type));
+    for (const item of candidates) {
+      const f = typeof item.getAsFile === 'function' ? item.getAsFile() : null;
+      if (f) return f;
+    }
+  }
+  const files = clipboardData.files;
+  if (files && files.length) {
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      if (isAcceptedImageFile(f)) return f;
+    }
+  }
+  return null;
+}
+
+export async function extractImageFromClipboardItems(clipboardItems) {
+  if (!clipboardItems || !clipboardItems.length) return null;
+  let best = null;
+  for (let i = 0; i < clipboardItems.length; i++) {
+    const item = clipboardItems[i];
+    const types = Array.isArray(item?.types) ? item.types : [];
+    for (const t of types) {
+      if (typeof t === 'string' && t.toLowerCase().startsWith('image/')) {
+        const rank = mimeRank(t);
+        if (!best || rank < best.rank) {
+          best = { item, type: t, rank };
+        }
+      }
+    }
+  }
+  if (!best || typeof best.item.getType !== 'function') return null;
+  const blob = await best.item.getType(best.type);
+  if (!blob) return null;
+  const finalType = blob.type || best.type;
+  if (typeof File === 'function') {
+    return new File([blob], `screenshot.${extForMime(finalType)}`, { type: finalType });
+  }
+  return blob;
+}
+
 export function computeCropRect(orig, mode, dx, dy, minSize = 0.1) {
   let { x, y, w, h } = orig;
   if (mode === 'move') {
@@ -371,7 +443,7 @@ export async function callVisionApi({
     .trim();
 }
 
-export function openPhotoScanner({ moduleId, title, context, onApply }) {
+export function openPhotoScanner({ moduleId, title, context, onApply, initialFile }) {
   // Properly tear down any open scanner instance (removes keydown/paste listeners + aborts pending fetch)
   closePhotoScanner();
 
@@ -469,7 +541,7 @@ export function openPhotoScanner({ moduleId, title, context, onApply }) {
         <div id="psDropZone" class="rounded-xl border border-dashed border-[var(--border)] bg-[var(--background)] p-4 text-center space-y-3">
           <div id="psEmptyPrompt" class="space-y-3">
             <div class="text-xs text-[var(--muted-foreground)]">
-              Snap a photo of the echo screen, stress test printout, or PET MBF table, choose from library, drop an image, or press <span class="font-mono">Ctrl/⌘+V</span>.
+              Take a photo, upload an image, or paste a screenshot of the echo screen, stress test printout, or PET MBF table (drag &amp; drop or <span class="font-mono">Ctrl/⌘+V</span> also work).
             </div>
             <div class="flex flex-wrap items-center justify-center gap-2">
               <button id="psTakePhotoBtn" type="button"
@@ -481,7 +553,17 @@ export function openPhotoScanner({ moduleId, title, context, onApply }) {
                 class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)] cursor-pointer">
                 Choose Photo
               </button>
+              <button id="psPasteScreenshotBtn" type="button"
+                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)] cursor-pointer">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
+                Paste Screenshot
+              </button>
             </div>
+          </div>
+
+          <div id="psPasteCatcher" tabindex="0" contenteditable="true" role="textbox" aria-label="Paste screenshot area"
+            class="hidden rounded-lg border border-dashed border-[var(--primary)] bg-[var(--card)] px-3 py-2.5 text-xs text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40 cursor-text">
+            ${PASTE_CATCHER_HTML}
           </div>
 
           <!-- Preview + Optional Unclipped Crop Overlay -->
@@ -503,6 +585,7 @@ export function openPhotoScanner({ moduleId, title, context, onApply }) {
             <div class="flex flex-wrap items-center justify-center gap-2 text-xs">
               <button id="psRetakePhotoBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] cursor-pointer">Retake</button>
               <button id="psReplacePhotoBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] cursor-pointer">Choose Other</button>
+              <button id="psPasteReplaceBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] cursor-pointer">Paste New</button>
               <button id="psRotateBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] cursor-pointer">Rotate 90°</button>
               <button id="psResetCropBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] cursor-pointer">Reset Crop</button>
               <label id="psInvertLabel" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-[var(--card)] border border-[var(--border)] cursor-pointer">
@@ -746,11 +829,12 @@ export function openPhotoScanner({ moduleId, title, context, onApply }) {
     syncCropOverlay();
   }
 
-  async function handleFile(file) {
+  async function handleFile(file, { source = 'file' } = {}) {
     if (!isAcceptedImageFile(file)) {
       setStatus('Please select an image file (JPEG, PNG, WebP, or HEIC).', 'warn');
       return;
     }
+    pasteAttemptId++;
     try {
       setStatus('Loading image…', 'info');
       const img = await loadImageFromFile(file);
@@ -760,12 +844,73 @@ export function openPhotoScanner({ moduleId, title, context, onApply }) {
       crop = { x: 0, y: 0, w: 1, h: 1 };
       redrawPreview();
       el('psEmptyPrompt').classList.add('hidden');
+      const catcher = el('psPasteCatcher');
+      if (catcher) {
+        catcher.classList.add('hidden');
+        catcher.innerHTML = PASTE_CATCHER_HTML;
+      }
       el('psPreviewArea').classList.remove('hidden');
-      setStatus('Ready. Optionally drag the corners to crop around measurements, then tap Extract.', 'ok');
+      setStatus(
+        source === 'paste'
+          ? 'Screenshot pasted. Optionally drag the corners to crop around measurements, then tap Extract.'
+          : 'Ready. Optionally drag the corners to crop around measurements, then tap Extract.',
+        'ok'
+      );
     } catch (err) {
       if (isClosed) return;
       setStatus(err.message, 'error');
     }
+  }
+
+  let pasteAttemptId = 0;
+
+  function showPasteCatcher(msg, kind = 'info', { focus = true } = {}) {
+    if (isClosed) return;
+    const catcher = el('psPasteCatcher');
+    if (catcher) {
+      catcher.innerHTML = PASTE_CATCHER_HTML;
+      catcher.classList.remove('hidden');
+      if (focus) catcher.focus();
+    }
+    setStatus(msg, kind);
+  }
+
+  async function pasteFromClipboard() {
+    if (isClosed) return;
+    const attempt = ++pasteAttemptId;
+    if (navigator.clipboard && typeof navigator.clipboard.read === 'function') {
+      showPasteCatcher(
+        'Checking clipboard… Tap "Paste" if prompted, or click/tap the box below and press Ctrl/⌘+V.',
+        'info',
+        { focus: false }
+      );
+      try {
+        const items = await navigator.clipboard.read();
+        if (isClosed || attempt !== pasteAttemptId) return;
+        const file = await extractImageFromClipboardItems(items);
+        if (isClosed || attempt !== pasteAttemptId) return;
+        if (file) {
+          await handleFile(file, { source: 'paste' });
+          return;
+        }
+        showPasteCatcher(
+          'No image found on your clipboard. Copy a screenshot first, then click Paste Screenshot again or paste into the box below.',
+          'warn'
+        );
+        return;
+      } catch (_) {
+        if (isClosed || attempt !== pasteAttemptId) return;
+        showPasteCatcher(
+          'Browser clipboard access was blocked or unavailable. Click or tap the box below and press Ctrl/⌘+V (or right-click / long-press → Paste).',
+          'info'
+        );
+        return;
+      }
+    }
+    showPasteCatcher(
+      'Click or tap the box below and press Ctrl/⌘+V (or right-click / long-press → Paste) to paste your screenshot.',
+      'info'
+    );
   }
 
   function runRawParse(rawText, { silentWhenEmpty = false } = {}) {
@@ -930,18 +1075,15 @@ export function openPhotoScanner({ moduleId, title, context, onApply }) {
   }
 
   function onPaste(ev) {
-    const items = ev.clipboardData?.items;
-    if (!items) return;
-    for (const item of items) {
-      if (item.type && item.type.startsWith('image/')) {
-        const f = item.getAsFile();
-        if (f) {
-          ev.preventDefault();
-          handleFile(f);
-          break;
-        }
-      }
+    const f = extractImageFromDataTransfer(ev.clipboardData);
+    if (!f) return;
+    ev.preventDefault();
+    const catcher = el('psPasteCatcher');
+    if (catcher) {
+      catcher.classList.add('hidden');
+      catcher.innerHTML = PASTE_CATCHER_HTML;
     }
+    handleFile(f, { source: 'paste' });
   }
 
   // Bind UI events
@@ -1005,6 +1147,13 @@ export function openPhotoScanner({ moduleId, title, context, onApply }) {
   el('psRetakePhotoBtn').addEventListener('click', () => el('psCameraInput').click());
   el('psChooseFileBtn').addEventListener('click', () => el('psFileInput').click());
   el('psReplacePhotoBtn').addEventListener('click', () => el('psFileInput').click());
+  el('psPasteScreenshotBtn').addEventListener('click', pasteFromClipboard);
+  el('psPasteReplaceBtn').addEventListener('click', pasteFromClipboard);
+  el('psPasteCatcher').addEventListener('input', () => {
+    const catcher = el('psPasteCatcher');
+    if (catcher) catcher.innerHTML = PASTE_CATCHER_HTML;
+    setStatus('Only screenshots/images can be pasted here. To paste text, use Raw Extracted Text below or Quick Paste.', 'warn');
+  });
 
   el('psCameraInput').addEventListener('change', (ev) => {
     const f = ev.target.files?.[0];
@@ -1106,4 +1255,7 @@ export function openPhotoScanner({ moduleId, title, context, onApply }) {
   syncRawPanel();
   syncCropOverlay();
   if (statusText) setStatus(statusText, statusKind);
+  if (initialFile) {
+    handleFile(initialFile, { source: 'paste' });
+  }
 }

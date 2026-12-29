@@ -200,6 +200,8 @@ import {
   applyOcrContrastStretch,
   normalizeGeminiModel,
   callVisionApi,
+  extractImageFromDataTransfer,
+  extractImageFromClipboardItems,
 } from './photo-scanner.js';
 
 test('Mixed-unit echo screens & unit-suffixed Vision JSON strings', () => {
@@ -601,5 +603,64 @@ test('MBF OCR (adversarial): Myocardium alias, CACS 1,545, SSS/SDS, European com
   assert.equal(m.restHR, undefined); // 999 > 200 filtered
   assert.equal(m.stressHR, '92');
 });
+
+test('Clipboard helper: extractImageFromDataTransfer prioritizes image/png, falls back to files, ignores text-only', () => {
+  const pngFile = { name: 'shot.png', type: 'image/png' };
+  const tiffFile = { name: 'shot.tiff', type: 'image/tiff' };
+  const mixed = {
+    items: [
+      { type: 'text/plain', getAsFile: () => null },
+      { type: 'image/tiff', getAsFile: () => tiffFile },
+      { type: 'image/png', getAsFile: () => pngFile },
+    ],
+    files: [],
+  };
+  assert.equal(extractImageFromDataTransfer(mixed), pngFile);
+
+  const filesOnly = {
+    items: [],
+    files: [
+      { name: 'notes.txt', type: 'text/plain' },
+      { name: 'echo.jpg', type: 'image/jpeg' },
+    ],
+  };
+  assert.equal(extractImageFromDataTransfer(filesOnly).name, 'echo.jpg');
+
+  const textOnly = {
+    items: [{ type: 'text/plain', getAsFile: () => null }],
+    files: [],
+  };
+  assert.equal(extractImageFromDataTransfer(textOnly), null);
+  assert.equal(extractImageFromDataTransfer(null), null);
+});
+
+try {
+  const pngBlob = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
+  const tiffBlob = new Blob([new Uint8Array([73, 73])], { type: 'image/tiff' });
+  const extracted = await extractImageFromClipboardItems([
+    {
+      types: ['text/plain', 'image/tiff', 'image/png'],
+      getType: async (t) => (t === 'image/png' ? pngBlob : tiffBlob),
+    },
+  ]);
+  assert.ok(extracted);
+  assert.equal(extracted.type, 'image/png');
+  assert.equal(extracted.name, 'screenshot.png');
+
+  const none = await extractImageFromClipboardItems([
+    {
+      types: ['text/plain', 'text/html'],
+      getType: async () => new Blob(['hi'], { type: 'text/plain' }),
+    },
+  ]);
+  assert.equal(none, null);
+
+  passed++;
+  console.log('  ✓ Clipboard helper: extractImageFromClipboardItems prefers image/png and ignores text-only');
+} catch (err) {
+  console.error('  ✗ Clipboard helper: extractImageFromClipboardItems prefers image/png and ignores text-only');
+  console.error(`    ${err.message}`);
+  process.exitCode = 1;
+}
 
 console.log(`\nPassed ${passed} tests.\n`);

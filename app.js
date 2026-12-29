@@ -1,5 +1,6 @@
 import { MODULES, PLANNED_MODULES, getModuleById } from './modules/registry.js';
 import { esc } from './shared/utils.js';
+import { isPhotoScannerOpen, extractImageFromDataTransfer } from './shared/photo-scanner.js';
 
 let activeModuleId = 'home';
 let activeInstance = null;
@@ -247,6 +248,15 @@ export function initApp() {
         activeInstance.reset();
       }
     }
+  });
+
+  document.addEventListener('paste', (ev) => {
+    if (isPhotoScannerOpen()) return;
+    if (!activeInstance || typeof activeInstance.openScanner !== 'function') return;
+    const imgFile = extractImageFromDataTransfer(ev.clipboardData);
+    if (!imgFile) return;
+    ev.preventDefault();
+    activeInstance.openScanner(imgFile);
   });
 
   window.addEventListener('hashchange', () => {
